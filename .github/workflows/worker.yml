@@ -3,7 +3,7 @@ name: Index and resolve calls
 on:
   workflow_dispatch:
   schedule:
-    - cron: "*/15 * * * *"
+    - cron: "*/5 * * * *"
 
 permissions:
   contents: read
@@ -47,6 +47,12 @@ jobs:
 
       - name: Apply database migrations
         run: pnpm db:migrate
+
+      - name: Show indexer configuration
+        run: |
+          echo "DEPLOY_BLOCK=$DEPLOY_BLOCK"
+          echo "CONFIRMATIONS=$CONFIRMATIONS"
+          echo "LOG_CHUNK_BLOCKS=$LOG_CHUNK_BLOCKS"
 
       - name: Index confirmed blockchain events
         run: pnpm worker:indexer:once
