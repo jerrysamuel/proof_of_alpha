@@ -111,9 +111,8 @@ export async function runResolverOnce(env: Readonly<Record<string, string | unde
   }
 }
 
-async function main(): Promise<void> {
-  if (process.argv.includes('--once')) await runResolverOnce();
-  else await startResolverRunner();
+function main(): Promise<void> {
+  return process.argv.includes('--once') ? runResolverOnce() : startResolverRunner();
 }
 
 if (process.argv[1]?.endsWith('resolver-runner.ts')) {
