@@ -28,6 +28,15 @@ curl http://127.0.0.1:8787
 
 4. Run the web server with `pnpm dev` locally or `pnpm build && pnpm start` in a deployment environment.
 
+5. Start the resolver with a separate funded resolver wallet:
+
+```sh
+pnpm worker:resolver
+curl http://127.0.0.1:8788
+```
+
+The resolver wallet is not the contract owner and does not need multisig permissions; `resolve` is permissionless. It only needs enough BNB to pay gas.
+
 ## Recovery
 
 - If the indexer stops, inspect its health endpoint and restart it. The checkpoint is persisted in `indexer_state`; restarting is safe and event inserts are idempotent.

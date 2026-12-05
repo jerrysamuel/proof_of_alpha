@@ -56,6 +56,8 @@ Safety and live API gate: live profiles and leaderboard now use the shared `prof
 
 Final safety verification: `pnpm test:e2e` passes 32 tests across all four exact-width projects. The final Vitest run passes 19 tests in 4 files; typecheck, lint, and copy check pass.
 
+Resolver continuation: added `apps/worker/resolver-runner.ts` and the `worker:resolver` script. It polls expired indexed calls, finds the first eligible Chainlink round within a configurable lookback, invokes the tested ResolverBot, and exposes health on port 8788. Unit suite now passes 20 tests; typecheck and lint pass.
+
 Build gate: `pnpm build` passes on Next.js 15.5.29 after pinning Drizzle ORM to 0.45.3 because the installed 0.45.4 package contained malformed declaration text. `pnpm audit --audit-level low` reports `No known vulnerabilities found`. `pnpm typecheck` and `pnpm lint` pass.
 
 Documentation gate: README, RUNBOOK.md, and LAUNCH_CHECKLIST.md are present with verified local commands and operational notes. The configured GitHub remote is empty, so a true clean-clone README verification could not be performed and is recorded in BLOCKERS.md.

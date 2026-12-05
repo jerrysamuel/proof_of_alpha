@@ -34,7 +34,7 @@ pnpm db:migrate
 pnpm worker:indexer
 ```
 
-The indexer uses `CONFIRMATIONS` and `LOG_CHUNK_BLOCKS`, persists its checkpoint in `indexer_state`, and exposes health on `WORKER_HEALTH_PORT` (default `8787`). The resolver uses `RESOLVER_PRIVATE_KEY`, simulates before sending, retries transient failures, and treats an already-resolved call as success. See [RUNBOOK.md](RUNBOOK.md) for operations and recovery.
+The indexer uses `CONFIRMATIONS` and `LOG_CHUNK_BLOCKS`, persists its checkpoint in `indexer_state`, and exposes health on `WORKER_HEALTH_PORT` (default `8787`). The resolver uses `RESOLVER_PRIVATE_KEY`, simulates before sending, retries transient failures, finds the first eligible Chainlink round, and treats an already-resolved call as success. See [RUNBOOK.md](RUNBOOK.md) for operations and recovery.
 
 ## Contract workflow
 

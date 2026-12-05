@@ -1,0 +1,117 @@
+import { createServer } from 'node:http';
+import postgres from 'postgres';
+import { and, eq, lte } from 'drizzle-orm';
+import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
+import { parseAbi, type Address } from 'viem';
+import * as schema from '../../db/schema';
+import { createResolver, findFirstRound, type Round, type ResolverBot } from './resolver';
+
+const feedAbi = parseAbi([
+  'function feeds(bytes32 asset) view returns (address source, uint32 maxStaleness, bool exists, bool enabled)',
+]);
+const priceFeedAbi = parseAbi([
+  'function latestRoundData() view returns (uint80, int256, uint256, uint256, uint80)',
+  'function getRoundData(uint80 roundId) view returns (uint80, int256, uint256, uint256, uint80)',
+]);
+type AppDatabase = PostgresJsDatabase<typeof schema>;
+type ReadContract = (args: unknown) => Promise<unknown>;
+type RunnerHealth = { lastSweep: number | null; expiredSeen: number; lastError: string | null };
+
+export function candidateRoundIds(latestRoundId: bigint, lookback: number): bigint[] {
+  const ids: bigint[] = [];
+  for (let offset = 0; offset <= lookback; offset++) {
+    const id = latestRoundId - BigInt(offset);
+    if (id < 0n) break;
+    ids.push(id);
+  }
+  return ids;
+}
+
+async function readContract(client: ReturnType<ResolverBot['client']>, args: unknown): Promise<unknown> {
+  return (client.readContract as unknown as ReadContract)(args);
+}
+
+export async function firstRoundAfter(
+  client: ReturnType<ResolverBot['client']>,
+  feed: Address,
+  expiry: Date,
+  lookback: number,
+): Promise<Round | undefined> {
+  const latest = await readContract(client, { address: feed, abi: priceFeedAbi, functionName: 'latestRoundData' }) as readonly [bigint, bigint, bigint, bigint, bigint];
+  const rounds: Round[] = [];
+  for (const roundId of candidateRoundIds(latest[0], lookback)) {
+    try {
+      const round = await readContract(client, { address: feed, abi: priceFeedAbi, functionName: 'getRoundData', args: [roundId] }) as readonly [bigint, bigint, bigint, bigint, bigint];
+      if (round[3] > 0n) rounds.push({ id: round[0], updatedAt: Number(round[3]) });
+    } catch {
+      // Invalid round IDs are normal around Chainlink phase boundaries.
+    }
+  }
+  return findFirstRound(rounds, Math.floor(expiry.getTime() / 1000));
+}
+
+export class ResolverRunner {
+  private readonly state: RunnerHealth = { lastSweep: null, expiredSeen: 0, lastError: null };
+  private readonly processing = new Set<number>();
+  public constructor(private readonly db: AppDatabase, private readonly bot: ResolverBot, private readonly lookback: number) {}
+  public health(): RunnerHealth & ReturnType<ResolverBot['health']> { return { ...this.state, ...this.bot.health() }; }
+  public async runOnce(): Promise<void> {
+    this.state.lastSweep = Date.now();
+    const openCalls = await this.db.select().from(schema.calls).where(and(eq(schema.calls.status, 'open'), lte(schema.calls.expiresAt, new Date())));
+    this.state.expiredSeen = openCalls.length;
+    for (const call of openCalls) {
+      if (this.processing.has(call.id)) continue;
+      this.processing.add(call.id);
+      try {
+        const feedResult = await readContract(this.bot.client(), { address: this.bot.contractAddress(), abi: feedAbi, functionName: 'feeds', args: [call.asset as `0x${string}`] }) as readonly [Address, bigint, boolean, boolean];
+        if (!feedResult[2] || !feedResult[3]) continue;
+        const round = await firstRoundAfter(this.bot.client(), feedResult[0], call.expiresAt, this.lookback);
+        if (round) await this.bot.resolve(BigInt(call.id), round.id);
+      } catch (cause) {
+        this.state.lastError = cause instanceof Error ? cause.message : 'Resolver sweep failed';
+        console.error(this.state.lastError);
+      } finally {
+        this.processing.delete(call.id);
+      }
+    }
+    if (this.state.lastError && this.bot.health().lastError === null) this.state.lastError = null;
+  }
+}
+
+export async function startResolverRunner(env: Readonly<Record<string, string | undefined>> = process.env): Promise<void> {
+  const databaseUrl = env.DATABASE_URL;
+  if (!databaseUrl) throw new Error('DATABASE_URL is required');
+  const sql = postgres(databaseUrl, { max: 2 });
+  const db = drizzle(sql, { schema });
+  const bot = createResolver(env);
+  const runner = new ResolverRunner(db, bot, Number(env.RESOLVER_ROUND_LOOKBACK ?? 1000));
+  const interval = Number(env.RESOLVER_POLL_MS ?? 5000);
+  let error = '';
+  async function tick() { try { await runner.runOnce(); error = ''; } catch (cause) { error = cause instanceof Error ? cause.message : 'Resolver runner failed'; console.error(error); } }
+  await tick();
+  const timer = setInterval(() => { void tick(); }, interval);
+  const server = createServer((_request, response) => { response.setHeader('content-type', 'application/json'); response.end(JSON.stringify({ ...runner.health(), error })); });
+  server.listen(Number(env.RESOLVER_HEALTH_PORT ?? 8788));
+  async function shutdown() { clearInterval(timer); server.close(); await sql.end(); process.exit(0); }
+  process.on('SIGINT', () => { void shutdown(); });
+  process.on('SIGTERM', () => { void shutdown(); });
+}
+
+export async function runResolverOnce(env: Readonly<Record<string, string | undefined>> = process.env): Promise<void> {
+  const databaseUrl = env.DATABASE_URL;
+  if (!databaseUrl) throw new Error('DATABASE_URL is required');
+  const sql = postgres(databaseUrl, { max: 2 });
+  try {
+    const db = drizzle(sql, { schema });
+    const bot = createResolver(env);
+    const runner = new ResolverRunner(db, bot, Number(env.RESOLVER_ROUND_LOOKBACK ?? 1000));
+    await runner.runOnce();
+  } finally {
+    await sql.end();
+  }
+}
+
+if (process.argv[1]?.endsWith('resolver-runner.ts')) {
+  if (process.argv.includes('--once')) await runResolverOnce();
+  else await startResolverRunner();
+}

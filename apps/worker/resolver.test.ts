@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
+import { candidateRoundIds } from './resolver-runner';
 import { findFirstRound } from './resolver';
 
 describe('resolver round selection', () => {
+  it('generates descending candidate round IDs without going below zero', () => {
+    expect(candidateRoundIds(2n, 5)).toEqual([2n, 1n, 0n]);
+  });
   it('finds the first round after a long oracle gap', () => {
     const round = findFirstRound([
       { id: 1n, updatedAt: 100 },

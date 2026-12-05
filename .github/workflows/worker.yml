@@ -1,0 +1,52 @@
+name: Index and resolve calls
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "*/15 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: poa-worker
+  cancel-in-progress: false
+
+jobs:
+  worker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: ${{ secrets.DATABASE_URL }}
+      RPC_URL: ${{ secrets.RPC_URL }}
+      NEXT_PUBLIC_POA_ADDRESS: ${{ secrets.POA_ADDRESS }}
+      NEXT_PUBLIC_CHAIN_ID: "56"
+      NEXT_PUBLIC_NETWORK_LABEL: "BNB Smart Chain"
+      DEPLOY_BLOCK: ${{ secrets.DEPLOY_BLOCK }}
+      CONFIRMATIONS: "5"
+      LOG_CHUNK_BLOCKS: "2000"
+      RESOLVER_ROUND_LOOKBACK: "1000"
+      RESOLVER_PRIVATE_KEY: ${{ secrets.RESOLVER_PRIVATE_KEY }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.15.0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Index confirmed blockchain events
+        run: pnpm worker:indexer:once
+
+      - name: Resolve eligible expired calls
+        run: pnpm worker:resolver:once
