@@ -9,5 +9,7 @@ export const poaAbi = parseAbi([
   'function feeds(bytes32 asset) view returns (address source, uint32 maxStaleness, bool exists, bool enabled)',
   'function resolve(uint256 id, uint80 roundId)',
   'function totalCalls() view returns (uint256)',
+  'function assetsLength() view returns (uint256)',
+  'function assets(uint256) view returns (bytes32)',
 ]);
 export const NETWORK_LABEL='network';

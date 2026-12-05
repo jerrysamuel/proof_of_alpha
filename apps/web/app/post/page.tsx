@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SectionTitle } from '../../components/ui';
 
 type Address = `0x${string}`;
@@ -27,7 +27,8 @@ async function waitForReceipt(provider: EthereumProvider, hash: Hash) {
 }
 
 export default function Post() {
-  const [asset, setAsset] = useState('BTC');
+  const [assets, setAssets] = useState<string[]>([]);
+  const [asset, setAsset] = useState('');
   const [side, setSide] = useState<'LONG' | 'SHORT'>('LONG');
   const [duration, setDuration] = useState('86400');
   const [address, setAddress] = useState<Address>();
@@ -35,6 +36,20 @@ export default function Post() {
   const [hash, setHash] = useState<Hash>();
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/assets').then(async response => {
+      if (!response.ok) throw new Error('Unable to load enabled assets.');
+      return response.json() as Promise<{ assets?: string[] }>;
+    }).then(result => {
+      if (!active) return;
+      const available = result.assets ?? [];
+      setAssets(available);
+      setAsset(current => current && available.includes(current) ? current : available[0] ?? '');
+    }).catch(error => { if (active) setMessage(error instanceof Error ? error.message : 'Unable to load enabled assets.'); });
+    return () => { active = false; };
+  }, []);
 
   async function connectAndCheck() {
     setMessage('');
@@ -57,7 +72,7 @@ export default function Post() {
   }
 
   async function postCall() {
-    if (!window.ethereum || !poaAddress || !address || !eligible) return;
+    if (!window.ethereum || !poaAddress || !address || !eligible || !asset) return;
     setBusy(true); setMessage('Estimating gas before wallet confirmation...');
     try {
       const data = callData(postCallSelector, [assetWord(asset), word(side === 'LONG' ? '1' : '0'), word(BigInt(duration).toString(16))]);
@@ -73,5 +88,5 @@ export default function Post() {
   }
 
   const explorer = configuredChainId === 97 ? 'https://testnet.bscscan.com/tx/' : 'https://bscscan.com/tx/';
-  return <div className="page-shell narrow"><div className="eyebrow">QUEST / FIRST CALL</div><h1>Build your call.</h1><p className="hero-copy">Your wallet proves Agent ID ownership with a read-only check. Posting a call requires your explicit wallet confirmation; this app never holds keys or funds.</p><div className="quest-list"><div className="quest done">01 <span>Connect an Agent ID wallet</span>✓</div><div className="quest">02 <span>Review the contract preview</span>○</div><div className="quest">03 <span>Confirm the transaction in your wallet</span>○</div><div className="quest">04 <span>Wait for the oracle-based resolution</span>○</div></div><section className="builder"><SectionTitle title="Call builder"/><label>Asset<select value={asset} onChange={e=>setAsset(e.target.value)}><option>BTC</option><option>ETH</option><option>BNB</option></select></label><div className="side-toggle"><button className={side==='LONG'?'selected':''} onClick={()=>setSide('LONG')}>↑ LONG</button><button className={side==='SHORT'?'selected':''} onClick={()=>setSide('SHORT')}>↓ SHORT</button></div><label>Duration<select value={duration} onChange={e=>setDuration(e.target.value)}><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">7 days</option></select></label><div className="actions"><button className="button primary" onClick={connectAndCheck} disabled={busy}>{busy ? 'Checking…' : address ? 'Recheck Agent ID' : 'Connect wallet'}</button>{eligible && <button className="button ghost" onClick={postCall} disabled={busy}>Preview & post call</button>}</div>{address && <p className="muted tiny">Wallet: {address.slice(0, 6)}…{address.slice(-4)} · Agent ID: {eligible ? 'verified' : 'not found'}</p>}{message && <p className="tiny">{message}</p>}{hash && <p className="tiny">Transaction: <a href={`${explorer}${hash}`} target="_blank" rel="noreferrer">{hash.slice(0, 10)}…</a></p>}</section><p className="muted tiny">Calls are public records, not financial advice. Digital-asset prices are volatile, and historical results do not predict future results.</p></div>;
+  return <div className="page-shell narrow"><div className="eyebrow">QUEST / FIRST CALL</div><h1>Build your call.</h1><p className="hero-copy">Your wallet proves Agent ID ownership with a read-only check. Posting a call requires your explicit wallet confirmation; this app never holds keys or funds.</p><div className="quest-list"><div className="quest done">01 <span>Connect an Agent ID wallet</span>✓</div><div className="quest">02 <span>Review the contract preview</span>○</div><div className="quest">03 <span>Confirm the transaction in your wallet</span>○</div><div className="quest">04 <span>Wait for the oracle-based resolution</span>○</div></div><section className="builder"><SectionTitle title="Call builder"/><label>Asset<select value={asset} onChange={e=>setAsset(e.target.value)} disabled={!assets.length}>{assets.length ? assets.map(item=><option key={item}>{item}</option>) : <option>Loading enabled assets…</option>}</select></label><div className="side-toggle"><button className={side==='LONG'?'selected':''} onClick={()=>setSide('LONG')}>↑ LONG</button><button className={side==='SHORT'?'selected':''} onClick={()=>setSide('SHORT')}>↓ SHORT</button></div><label>Duration<select value={duration} onChange={e=>setDuration(e.target.value)}><option value="3600">1 hour</option><option value="86400">1 day</option><option value="604800">7 days</option></select></label><div className="actions"><button className="button primary" onClick={connectAndCheck} disabled={busy}>{busy ? 'Checking…' : address ? 'Recheck Agent ID' : 'Connect wallet'}</button>{eligible && <button className="button ghost" onClick={postCall} disabled={busy || !asset}>Preview & post call</button>}</div>{address && <p className="muted tiny">Wallet: {address.slice(0, 6)}…{address.slice(-4)} · Agent ID: {eligible ? 'verified' : 'not found'}</p>}{message && <p className="tiny">{message}</p>}{hash && <p className="tiny">Transaction: <a href={`${explorer}${hash}`} target="_blank" rel="noreferrer">{hash.slice(0, 10)}…</a></p>}</section><p className="muted tiny">Calls are public records, not financial advice. Digital-asset prices are volatile, and historical results do not predict future results.</p></div>;
 }
