@@ -24,7 +24,7 @@ jobs:
       NEXT_PUBLIC_NETWORK_LABEL: "BNB Smart Chain"
       DEPLOY_BLOCK: ${{ secrets.DEPLOY_BLOCK }}
       CONFIRMATIONS: "5"
-      LOG_CHUNK_BLOCKS: "2000"
+      LOG_CHUNK_BLOCKS: "10"
       RESOLVER_ROUND_LOOKBACK: "1000"
       RESOLVER_PRIVATE_KEY: ${{ secrets.RESOLVER_PRIVATE_KEY }}
     steps:
