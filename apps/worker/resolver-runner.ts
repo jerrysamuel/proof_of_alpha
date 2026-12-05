@@ -111,7 +111,14 @@ export async function runResolverOnce(env: Readonly<Record<string, string | unde
   }
 }
 
-if (process.argv[1]?.endsWith('resolver-runner.ts')) {
+async function main(): Promise<void> {
   if (process.argv.includes('--once')) await runResolverOnce();
   else await startResolverRunner();
+}
+
+if (process.argv[1]?.endsWith('resolver-runner.ts')) {
+  void main().catch((cause: unknown) => {
+    console.error(cause instanceof Error ? cause.message : cause);
+    process.exitCode = 1;
+  });
 }

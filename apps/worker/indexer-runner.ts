@@ -26,7 +26,14 @@ export async function startIndexerRunner(env: Readonly<Record<string, string | u
   process.on('SIGINT', () => { void shutdown(); }); process.on('SIGTERM', () => { void shutdown(); });
 }
 
-if (process.argv[1]?.endsWith('indexer-runner.ts')) {
+async function main(): Promise<void> {
   if (process.argv.includes('--once')) await runIndexerOnce();
   else await startIndexerRunner();
+}
+
+if (process.argv[1]?.endsWith('indexer-runner.ts')) {
+  void main().catch((cause: unknown) => {
+    console.error(cause instanceof Error ? cause.message : cause);
+    process.exitCode = 1;
+  });
 }
