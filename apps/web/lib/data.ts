@@ -6,7 +6,7 @@ import { profileFromCalls, rankPlayers, type ProfileCall } from '../../../packag
 import type { DemoCall, DemoPlayer } from './demo';
 
 export const demoMode = process.env.NEXT_PUBLIC_DEMO === '1';
-function database() { const url = process.env.DATABASE_URL; if (!url) throw new Error('DATABASE_URL is not configured'); return drizzle(postgres(url, { max: 2 })); }
+export function database() { const url = process.env.DATABASE_URL; if (!url) throw new Error('DATABASE_URL is not configured'); return drizzle(postgres(url, { max: 2 })); }
 function formatPrice(value: string): string { const negative = value.startsWith('-'); const digits = (negative ? value.slice(1) : value).replace(/^0+(?=\d)/, ''); const padded = digits.padStart(9, '0'); const whole = padded.slice(0, -8).replace(/\B(?=(\d{3})+(?!\d))/g, ','); const fraction = padded.slice(-8).replace(/0+$/, ''); return `${negative ? '-' : ''}${whole}${fraction ? `.${fraction}` : ''}`; }
 function formatAsset(value: string): string { if (!/^0x[0-9a-fA-F]{64}$/.test(value)) return value.replace(/\0/g, ''); let text = ''; for (let index = 2; index < value.length; index += 2) { const byte = Number.parseInt(value.slice(index, index + 2), 16); if (byte === 0) break; text += String.fromCharCode(byte); } return text || value; }
 function formatHorizon(openedAt: Date, expiresAt: Date): string { const seconds = Math.max(0, Math.round((expiresAt.getTime() - openedAt.getTime()) / 1000)); if (seconds % 86400 === 0) return `${seconds / 86400}d`; if (seconds % 3600 === 0) return `${seconds / 3600}h`; return `${Math.max(1, Math.round(seconds / 60))}m`; }
