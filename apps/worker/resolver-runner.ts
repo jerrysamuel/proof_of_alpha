@@ -48,7 +48,22 @@ export async function firstRoundAfter(
       // Invalid round IDs are normal around Chainlink phase boundaries.
     }
   }
-  return findFirstRound(rounds, Math.floor(expiry.getTime() / 1000));
+  const expirySeconds = Math.floor(expiry.getTime() / 1000);
+  const firstAvailable = findFirstRound(rounds, expirySeconds);
+  if (!firstAvailable) return undefined;
+  const ordered = [...rounds].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  for (const round of ordered) {
+    if (round.updatedAt < expirySeconds) continue;
+    if (round.id === 0n) return round;
+    try {
+      const previous = await readContract(client, { address: feed, abi: priceFeedAbi, functionName: 'getRoundData', args: [round.id - 1n] }) as readonly [bigint, bigint, bigint, bigint, bigint];
+      if (previous[3] === 0n || Number(previous[3]) < expirySeconds) return round;
+    } catch {
+      // A missing predecessor is valid at a Chainlink phase boundary.
+      return round;
+    }
+  }
+  return undefined;
 }
 
 export class ResolverRunner {
