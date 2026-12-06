@@ -8,6 +8,6 @@ describe('indexer helpers', () => {
   });
   it('respects confirmation depth and environment defaults', () => {
     expect(nextBlock(100n, 5)).toBe(95n);
-    expect(indexerConfig({ DEPLOY_BLOCK: '42' })).toEqual({ deployBlock: 42, confirmations: 5, chunk: 2000, pollMs: 5000 });
+    expect(indexerConfig({ DEPLOY_BLOCK: '42' })).toEqual({ deployBlock: 42, confirmations: 5, chunk: 2000, maxChunksPerRun: 100, pollMs: 5000 });
   });
 });

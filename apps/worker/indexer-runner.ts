@@ -16,7 +16,14 @@ export async function runIndexerOnce(env: Readonly<Record<string, string | undef
 export async function startIndexerRunner(env: Readonly<Record<string, string | undefined>> = process.env): Promise<void> {
   const { indexer, close } = createIndexer(env);
   let error = '';
-  async function tick() { try { await indexer.runOnce(); error = ''; } catch (cause) { error = cause instanceof Error ? cause.message : 'Indexer failed'; console.error(error); } }
+  let running = false;
+  async function tick() {
+    if (running) return;
+    running = true;
+    try { await indexer.runOnce(); error = ''; }
+    catch (cause) { error = cause instanceof Error ? cause.message : 'Indexer failed'; console.error(error); }
+    finally { running = false; }
+  }
   await indexer.initialize();
   await tick();
   const timer = setInterval(() => { void tick(); }, indexerConfigInterval(env));

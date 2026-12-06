@@ -25,6 +25,7 @@ jobs:
       DEPLOY_BLOCK: ${{ secrets.DEPLOY_BLOCK }}
       CONFIRMATIONS: "5"
       LOG_CHUNK_BLOCKS: "10"
+      MAX_CHUNKS_PER_RUN: "100"
       RESOLVER_ROUND_LOOKBACK: "1000"
       RESOLVER_PRIVATE_KEY: ${{ secrets.RESOLVER_PRIVATE_KEY }}
     steps:
@@ -53,6 +54,7 @@ jobs:
           echo "DEPLOY_BLOCK=$DEPLOY_BLOCK"
           echo "CONFIRMATIONS=$CONFIRMATIONS"
           echo "LOG_CHUNK_BLOCKS=$LOG_CHUNK_BLOCKS"
+          echo "MAX_CHUNKS_PER_RUN=$MAX_CHUNKS_PER_RUN"
 
       - name: Index confirmed blockchain events
         run: pnpm worker:indexer:once
