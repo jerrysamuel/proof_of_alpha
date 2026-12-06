@@ -30,10 +30,14 @@ export async function POST(request: Request) {
     if (!receipt.to || receipt.to.toLowerCase() !== contract) return bad('That transaction did not call Proof of Alpha');
     const log = receipt.logs.find((candidate) => {
       if (candidate.address.toLowerCase() !== contract) return false;
-      try { return decodeEventLog({ abi: poaAbi, data: candidate.data, topics: [...candidate.topics] as [`0x${string}`, ...`0x${string}`[]] }).eventName === 'CallPosted'; } catch { return false; }
+      const topics = (candidate as unknown as { topics?: readonly Hex[] }).topics;
+      if (!topics) return false;
+      try { return decodeEventLog({ abi: poaAbi, data: candidate.data, topics: [...topics] as [`0x${string}`, ...`0x${string}`[]] }).eventName === 'CallPosted'; } catch { return false; }
     });
     if (!log) return bad('That transaction contains no Proof of Alpha call');
-    const decoded = decodeEventLog({ abi: poaAbi, data: log.data, topics: [...log.topics] as [`0x${string}`, ...`0x${string}`[]] });
+    const topics = (log as unknown as { topics?: readonly Hex[] }).topics;
+    if (!topics) return bad('That transaction contains no decodable event topics');
+    const decoded = decodeEventLog({ abi: poaAbi, data: log.data, topics: [...topics] as [`0x${string}`, ...`0x${string}`[]] });
     if (decoded.eventName !== 'CallPosted') return bad('Invalid Proof of Alpha event');
     return Response.json({ verified: true, callId: Number(decoded.args.id), caller: decoded.args.caller, transactionHash: hash });
   } catch {
