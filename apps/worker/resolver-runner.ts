@@ -2,9 +2,10 @@ import { createServer } from 'node:http';
 import postgres from 'postgres';
 import { and, eq, lte } from 'drizzle-orm';
 import { drizzle, type PostgresJsDatabase } from 'drizzle-orm/postgres-js';
-import { parseAbi, type Address } from 'viem';
+import { decodeEventLog, parseAbi, type Address, type Hex } from 'viem';
 import * as schema from '../../db/schema';
 import { createResolver, findFirstRound, type Round, type ResolverBot } from './resolver';
+import { poaAbi } from '../../packages/shared/abi';
 
 const feedAbi = parseAbi([
   'function feeds(bytes32 asset) view returns (address source, uint32 maxStaleness, bool exists, bool enabled)',
@@ -66,7 +67,12 @@ export class ResolverRunner {
         const feedResult = await readContract(this.bot.client(), { address: this.bot.contractAddress(), abi: feedAbi, functionName: 'feeds', args: [call.asset as `0x${string}`] }) as readonly [Address, bigint, boolean, boolean];
         if (!feedResult[2] || !feedResult[3]) continue;
         const round = await firstRoundAfter(this.bot.client(), feedResult[0], call.expiresAt, this.lookback);
-        if (round) await this.bot.resolve(BigInt(call.id), round.id);
+        if (round) {
+          const result = await this.bot.resolve(BigInt(call.id), round.id);
+          if (result.hash) await this.persistResolvedReceipt(call.id, result.hash);
+        } else {
+          console.log(`[resolver] no eligible Chainlink round yet for call=${call.id}`);
+        }
       } catch (cause) {
         this.state.lastError = cause instanceof Error ? cause.message : 'Resolver sweep failed';
         console.error(this.state.lastError);
@@ -75,6 +81,23 @@ export class ResolverRunner {
       }
     }
     if (this.state.lastError && this.bot.health().lastError === null) this.state.lastError = null;
+  }
+
+  private async persistResolvedReceipt(id: number, hash: Hex): Promise<void> {
+    const receipt = await this.bot.client().getTransactionReceipt({ hash });
+    const log = receipt.logs.find((candidate) => {
+      try {
+        return decodeEventLog({ abi: poaAbi, data: candidate.data, topics: [...candidate.topics] as [`0x${string}`, ...`0x${string}`[]] }).eventName === 'CallResolved';
+      } catch {
+        return false;
+      }
+    });
+    if (!log) throw new Error(`Resolve receipt ${hash} did not contain CallResolved`);
+    const decoded = decodeEventLog({ abi: poaAbi, data: log.data, topics: [...log.topics] as [`0x${string}`, ...`0x${string}`[]] });
+    if (decoded.eventName !== 'CallResolved' || Number(decoded.args.id) !== id || log.blockNumber === undefined) throw new Error(`Unexpected CallResolved receipt for call ${id}`);
+    const block = await this.bot.client().getBlock({ blockNumber: log.blockNumber });
+    await this.db.update(schema.calls).set({ exitPrice: decoded.args.exitPrice.toString(), returnBps: Number(decoded.args.returnBps), won: decoded.args.won, status: 'resolved', resolvedAt: new Date(Number(block.timestamp) * 1000), resolveTx: hash }).where(eq(schema.calls.id, id));
+    console.log(`[resolver] persisted call=${id} tx=${hash}`);
   }
 }
 
