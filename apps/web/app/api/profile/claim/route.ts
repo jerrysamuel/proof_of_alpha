@@ -32,13 +32,14 @@ export async function POST(request: Request) {
       if (candidate.address.toLowerCase() !== contract) return false;
       const topics = (candidate as unknown as { topics?: readonly Hex[] }).topics;
       if (!topics) return false;
-      try { return decodeEventLog({ abi: poaAbi, data: candidate.data, topics: [...topics] as [`0x${string}`, ...`0x${string}`[]] }).eventName === 'CallPosted'; } catch { return false; }
+      try { const decoded = decodeEventLog({ abi: poaAbi, data: candidate.data, topics: [...topics] as [`0x${string}`, ...`0x${string}`[]] }) as unknown as { eventName?: string }; return decoded.eventName === 'CallPosted'; } catch { return false; }
     });
     if (!log) return bad('That transaction contains no Proof of Alpha call');
     const topics = (log as unknown as { topics?: readonly Hex[] }).topics;
     if (!topics) return bad('That transaction contains no decodable event topics');
-    const decoded = decodeEventLog({ abi: poaAbi, data: log.data, topics: [...topics] as [`0x${string}`, ...`0x${string}`[]] });
+    const decoded = decodeEventLog({ abi: poaAbi, data: log.data, topics: [...topics] as [`0x${string}`, ...`0x${string}`[]] }) as unknown as { eventName?: string; args?: { id?: bigint; caller?: Address } };
     if (decoded.eventName !== 'CallPosted') return bad('Invalid Proof of Alpha event');
+    if (decoded.args?.id === undefined || !decoded.args.caller) return bad('Invalid Proof of Alpha event data');
     return Response.json({ verified: true, callId: Number(decoded.args.id), caller: decoded.args.caller, transactionHash: hash });
   } catch {
     return bad('Transaction not found or not yet confirmed');
