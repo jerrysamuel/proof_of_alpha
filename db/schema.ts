@@ -1,4 +1,4 @@
-import { bigint, boolean, index, integer, pgTable, text, timestamp } from 'drizzle-orm/pg-core';
+import { bigint, boolean, index, integer, pgTable, primaryKey, text, timestamp } from 'drizzle-orm/pg-core';
 
 export const calls = pgTable('calls', {
   id: bigint('id', { mode: 'number' }).primaryKey(),
@@ -28,3 +28,21 @@ export const indexerState = pgTable('indexer_state', {
   key: text('key').primaryKey(),
   value: text('value').notNull(),
 });
+
+export const profiles = pgTable('profiles', {
+  caller: text('caller').primaryKey(),
+  agentName: text('agent_name'),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+export const profileSessions = pgTable('profile_sessions', {
+  tokenHash: text('token_hash').notNull(),
+  caller: text('caller').notNull(),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  expiresAt: timestamp('expires_at', { withTimezone: true }).notNull(),
+}, (table) => ({
+  pk: primaryKey({ columns: [table.tokenHash] }),
+  callerIdx: index('profile_sessions_caller_idx').on(table.caller),
+  expiresIdx: index('profile_sessions_expires_at_idx').on(table.expiresAt),
+}));

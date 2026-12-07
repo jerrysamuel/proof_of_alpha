@@ -1,8 +1,9 @@
 import { decodeEventLog, createPublicClient, http, type Address, type Hex } from 'viem';
+import { NextResponse } from 'next/server';
 import { poaAbi } from '../../../../../../packages/shared/abi';
-import { calls } from '../../../../../../db/schema';
+import { calls, profiles } from '../../../../../../db/schema';
 import { bad, limited, unavailable } from '../../../../lib/api';
-import { database } from '../../../../lib/data';
+import { createProfileSession, database, reverseAgentNames, PROFILE_COOKIE } from '../../../../lib/data';
 
 const hashPattern = /^0x[a-fA-F0-9]{64}$/;
 
@@ -67,7 +68,13 @@ export async function POST(request: Request) {
         entryPrice: decodedEntryPrice.toString(), status: 'open' as const, openTx: hash, openBlock: Number(verified.log.blockNumber),
       });
     } else if (existing[0].openTx.toLowerCase() !== hash.toLowerCase()) return bad('That call ID is already linked to another transaction');
-    return Response.json({ verified: true, stored: true, status: 'open', callId: Number(verified.decoded.id), caller: decodedCaller, transactionHash: hash });
+    const caller = decodedCaller.toLowerCase();
+    const agentName = (await reverseAgentNames([caller])).get(caller) ?? null;
+    await db.insert(profiles).values({ caller, agentName, updatedAt: new Date() }).onConflictDoUpdate({ target: profiles.caller, set: { agentName, updatedAt: new Date() } });
+    const session = await createProfileSession(caller);
+    const response = NextResponse.json({ verified: true, stored: true, status: 'open', callId: Number(verified.decoded.id), caller: decodedCaller, agentName, transactionHash: hash });
+    response.cookies.set(PROFILE_COOKIE, session.token, { httpOnly: true, secure: process.env.NODE_ENV === 'production', sameSite: 'lax', path: '/', maxAge: Math.floor((session.expiresAt.getTime() - Date.now()) / 1000) });
+    return response;
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : '';
     if (message === 'configuration') return unavailable();

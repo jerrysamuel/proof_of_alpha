@@ -1,13 +1,20 @@
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
-import { desc, eq, sql } from 'drizzle-orm';
+import { and, desc, eq, gt, sql } from 'drizzle-orm';
+import { randomBytes, createHash } from 'node:crypto';
+import { cookies } from 'next/headers';
 import { createPublicClient, decodeFunctionResult, encodeFunctionData, http, parseAbi, type Address } from 'viem';
-import { calls } from '../../../db/schema';
+import { calls, profileSessions, profiles } from '../../../db/schema';
 import { profileFromCalls, rankPlayers, type ProfileCall } from '../../../packages/shared/gamify';
 import type { DemoCall, DemoPlayer } from './demo';
 
 export const demoMode = process.env.NEXT_PUBLIC_DEMO === '1';
 export function database() { const url = process.env.DATABASE_URL; if (!url) throw new Error('DATABASE_URL is not configured'); return drizzle(postgres(url, { max: 2 })); }
+export const PROFILE_COOKIE = 'poa_profile';
+const PROFILE_SESSION_DAYS = 30;
+export function hashProfileToken(token: string): string { return createHash('sha256').update(token).digest('hex'); }
+export async function createProfileSession(caller: string): Promise<{ token: string; expiresAt: Date }> { const token = randomBytes(32).toString('hex'); const expiresAt = new Date(Date.now() + PROFILE_SESSION_DAYS * 86400000); await database().insert(profileSessions).values({ tokenHash: hashProfileToken(token), caller: caller.toLowerCase(), expiresAt }); return { token, expiresAt }; }
+export async function currentProfile() { const token = (await cookies()).get(PROFILE_COOKIE)?.value; if (!token) return null; const db = database(); const rows = await db.select({ caller: profileSessions.caller, agentName: profiles.agentName }).from(profileSessions).leftJoin(profiles, eq(profileSessions.caller, profiles.caller)).where(and(gt(profileSessions.expiresAt, new Date()), eq(profileSessions.tokenHash, hashProfileToken(token)))).limit(1); return rows[0] ?? null; }
 const agentIdAbi = parseAbi(['function handleOf(address owner) view returns (string)']);
 const agentIdAddress = (process.env.AGENT_ID_ADDRESS ?? process.env.NEXT_PUBLIC_AGENT_ID_ADDRESS) as Address | undefined;
 const rpcUrl = process.env.RPC_URL ?? process.env.NEXT_PUBLIC_RPC_URL;
@@ -16,7 +23,8 @@ export async function reverseAgentNames(addresses: readonly string[]): Promise<M
 function formatPrice(value: string): string { const numeric = Number(value) / 100_000_000; if (!Number.isFinite(numeric)) return value; return new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(numeric); }
 function formatAsset(value: string): string { if (!/^0x[0-9a-fA-F]{64}$/.test(value)) return value.replace(/\0/g, ''); let text = ''; for (let index = 2; index < value.length; index += 2) { const byte = Number.parseInt(value.slice(index, index + 2), 16); if (byte === 0) break; text += String.fromCharCode(byte); } return text || value; }
 function formatHorizon(openedAt: Date, expiresAt: Date): string { const seconds = Math.max(0, Math.round((expiresAt.getTime() - openedAt.getTime()) / 1000)); if (seconds % 86400 === 0) return `${seconds / 86400}d`; if (seconds % 3600 === 0) return `${seconds / 3600}h`; return `${Math.max(1, Math.round(seconds / 60))}m`; }
-export function toCallView(row: typeof calls.$inferSelect, displayName?: string): DemoCall { return { id: row.id, asset: formatAsset(row.asset), isLong: row.isLong, entry: formatPrice(row.entryPrice), exit: row.exitPrice ? formatPrice(row.exitPrice) : undefined, returnBps: row.returnBps ?? 0, status: row.status, won: row.won ?? false, caller: row.caller, displayName: displayName ?? 'Agent ID', horizon: formatHorizon(row.openedAt, row.expiresAt) }; }
+function formatPostedAt(value: Date): string { return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: 'UTC', timeZoneName: 'short' }).format(value); }
+export function toCallView(row: typeof calls.$inferSelect, displayName?: string): DemoCall { return { id: row.id, asset: formatAsset(row.asset), isLong: row.isLong, entry: formatPrice(row.entryPrice), exit: row.exitPrice ? formatPrice(row.exitPrice) : undefined, returnBps: row.returnBps ?? 0, status: row.status, won: row.won ?? false, caller: row.caller, displayName: displayName ?? 'Agent ID', horizon: formatHorizon(row.openedAt, row.expiresAt), postedAt: formatPostedAt(row.openedAt) }; }
 export function toPlayerView(address: string, profile: ReturnType<typeof profileFromCalls>, displayName?: string): DemoPlayer { return { address, displayName: displayName ?? 'Agent ID', level: profile.level, title: profile.title, tier: profile.tier, score: profile.score, wins: profile.wins, losses: profile.losses, total: profile.total, xp: profile.xp, cumulative: profile.cumulativeReturnBps, badges: profile.badges }; }
 export async function liveCalls(status?: 'open'|'resolved', caller?: string, limit = 20, cursor = 0) { const db = database(); const rows = await db.select().from(calls).orderBy(desc(calls.openedAt)).limit(limit).offset(cursor); return rows.filter(row => (!status || row.status === status) && (!caller || row.caller === caller.toLowerCase())); }
 export async function liveCall(id: number) { const db = database(); const rows = await db.select().from(calls).where(eq(calls.id, id)).limit(1); return rows[0]; }

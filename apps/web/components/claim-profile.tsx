@@ -24,7 +24,7 @@ export function ClaimProfile({ submitLabel = 'View my public profile →' }: { s
         setVerificationStep(3);
         setMessage('Transaction verified and your call was saved.');
         await new Promise(resolve => setTimeout(resolve, 350));
-        router.push(`/caller/${result.caller}`);
+        router.push('/profile');
         return;
       }
       throw new Error('The transaction is taking longer than expected. Keep this hash and try again shortly.');
@@ -38,7 +38,7 @@ export function ClaimProfile({ submitLabel = 'View my public profile →' }: { s
     <label className="form-label" htmlFor="profile-tx">PROOF OF ALPHA TRANSACTION HASH</label>
     <input id="profile-tx" className="text-input" value={hash} onChange={(event) => setHash(event.target.value)} placeholder="0x…" spellCheck={false} autoComplete="off" />
     <button type="submit" className="btn btn-p" disabled={busy || !hash.trim()}>{busy ? 'Checking…' : submitLabel}</button>
-    <p className="tiny muted">We verify the confirmed CallPosted event. No wallet connection, Agent ID lookup, or private key is required.</p>
+    <p className="tiny muted">We verify the confirmed CallPosted event, then read the Agent ID for that verified caller. No wallet connection or private key is required.</p>
     {verificationStep > 0 && <div className="verification-steps" aria-live="polite"><span className={verificationStep >= 1 ? 'active' : ''}>◉ Hash received</span><span className={verificationStep >= 2 ? 'active' : ''}>◉ Receipt confirmed</span><span className={verificationStep >= 3 ? 'active' : ''}>◉ Call saved</span></div>}
     {message && <p className="tiny muted" role="status">{message}</p>}
   </form>;
