@@ -123,7 +123,7 @@ export async function startResolverRunner(env: Readonly<Record<string, string | 
   const db = drizzle(sql, { schema });
   const bot = createResolver(env);
   const runner = new ResolverRunner(db, bot, Number(env.RESOLVER_ROUND_LOOKBACK ?? 1000));
-  const interval = Number(env.RESOLVER_POLL_MS ?? 5000);
+  const interval = Number(env.RESOLVER_POLL_MS ?? 3600000);
   let error = '';
   async function tick() { try { await runner.runOnce(); error = ''; } catch (cause) { error = cause instanceof Error ? cause.message : 'Resolver runner failed'; console.error(error); } }
   await tick();

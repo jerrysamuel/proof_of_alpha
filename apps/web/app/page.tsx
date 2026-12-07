@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import { CallCard, EmptyState, SectionTitle, StatTile } from '../components/ui';
 import { demoCalls, demoPlayers, stats } from '../lib/demo';
-import { demoMode, liveCalls, liveLeaderboard, liveStats, toCallView, toPlayerView } from '../lib/data';
+import { demoMode, liveCalls, liveLeaderboard, liveStats, reverseAgentNames, toCallView, toPlayerView } from '../lib/data';
 
 export const dynamic = 'force-dynamic';
 
@@ -10,8 +10,9 @@ function short(address: string) { return `${address.slice(0, 6)}…${address.sli
 export default async function Arena() {
   const live = demoMode ? null : await Promise.all([liveStats(), liveCalls(undefined, undefined, 4), liveLeaderboard()]);
   const pageStats = live?.[0] ?? stats;
-  const feed = live?.[1].map(toCallView) ?? demoCalls.slice(0, 4);
-  const players = live?.[2].slice(0, 5).map(player => toPlayerView(player.address, player.profile)) ?? demoPlayers.slice(0, 5);
+  const names = live ? await reverseAgentNames([...live[1].map(call => call.caller), ...live[2].map(player => player.address)]) : new Map<string, string>();
+  const feed = live?.[1].map(call => toCallView(call, names.get(call.caller))) ?? demoCalls.slice(0, 4);
+  const players = live?.[2].slice(0, 5).map(player => toPlayerView(player.address, player.profile, names.get(player.address))) ?? demoPlayers.slice(0, 5);
   const featured = players[0];
   const ticker = [...feed, ...feed];
   return <div className="terminal-shell">

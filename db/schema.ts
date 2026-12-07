@@ -21,6 +21,7 @@ export const calls = pgTable('calls', {
   statusIdx: index('calls_status_idx').on(table.status),
   expiresIdx: index('calls_expires_at_idx').on(table.expiresAt),
   resolvedIdx: index('calls_resolved_at_idx').on(table.resolvedAt),
+  openTxIdx: index('calls_open_tx_idx').on(table.openTx),
 }));
 
 export const indexerState = pgTable('indexer_state', {
