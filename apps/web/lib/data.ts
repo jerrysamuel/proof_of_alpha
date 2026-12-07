@@ -9,8 +9,8 @@ import type { DemoCall, DemoPlayer } from './demo';
 export const demoMode = process.env.NEXT_PUBLIC_DEMO === '1';
 export function database() { const url = process.env.DATABASE_URL; if (!url) throw new Error('DATABASE_URL is not configured'); return drizzle(postgres(url, { max: 2 })); }
 const agentIdAbi = parseAbi(['function handleOf(address owner) view returns (string)']);
-const agentIdAddress = process.env.AGENT_ID_ADDRESS as Address | undefined;
-const rpcUrl = process.env.RPC_URL;
+const agentIdAddress = (process.env.AGENT_ID_ADDRESS ?? process.env.NEXT_PUBLIC_AGENT_ID_ADDRESS) as Address | undefined;
+const rpcUrl = process.env.RPC_URL ?? process.env.NEXT_PUBLIC_RPC_URL;
 const agentIdClient = rpcUrl && agentIdAddress ? createPublicClient({ chain: { id: 56, name: 'BNB Smart Chain', nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } }, transport: http(rpcUrl) }) : null;
 export async function reverseAgentNames(addresses: readonly string[]): Promise<Map<string, string>> { if (!agentIdClient || !agentIdAddress) return new Map(); const unique = [...new Set(addresses.map(address => address.toLowerCase()))]; const entries = await Promise.all(unique.map(async address => { try { const data = encodeFunctionData({ abi: agentIdAbi, functionName: 'handleOf', args: [address as Address] }); const result = await agentIdClient.call({ to: agentIdAddress, data }); if (!result.data) return [address, ''] as const; const name = decodeFunctionResult({ abi: agentIdAbi, functionName: 'handleOf', data: result.data }); const displayName = name && name.includes('.') ? name : name ? `${name}.ai` : ''; return [address, displayName] as const; } catch { return [address, ''] as const; } })); return new Map(entries.filter(([, name]) => Boolean(name))); }
 function formatPrice(value: string): string { const numeric = Number(value) / 100_000_000; if (!Number.isFinite(numeric)) return value; return new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(numeric); }
