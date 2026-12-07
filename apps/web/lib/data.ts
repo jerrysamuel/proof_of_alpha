@@ -1,7 +1,7 @@
 import postgres from 'postgres';
 import { drizzle } from 'drizzle-orm/postgres-js';
 import { desc, eq, sql } from 'drizzle-orm';
-import { createPublicClient, http, parseAbi, type Address } from 'viem';
+import { createPublicClient, decodeFunctionResult, encodeFunctionData, http, parseAbi, type Address } from 'viem';
 import { calls } from '../../../db/schema';
 import { profileFromCalls, rankPlayers, type ProfileCall } from '../../../packages/shared/gamify';
 import type { DemoCall, DemoPlayer } from './demo';
@@ -12,7 +12,7 @@ const agentIdAbi = parseAbi(['function handleOf(address owner) view returns (str
 const agentIdAddress = process.env.AGENT_ID_ADDRESS as Address | undefined;
 const rpcUrl = process.env.RPC_URL;
 const agentIdClient = rpcUrl && agentIdAddress ? createPublicClient({ chain: { id: 56, name: 'BNB Smart Chain', nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 }, rpcUrls: { default: { http: [rpcUrl] } } }, transport: http(rpcUrl) }) : null;
-export async function reverseAgentNames(addresses: readonly string[]): Promise<Map<string, string>> { if (!agentIdClient || !agentIdAddress) return new Map(); const unique = [...new Set(addresses.map(address => address.toLowerCase()))]; const entries = await Promise.all(unique.map(async address => { try { const name = await agentIdClient.readContract({ address: agentIdAddress, abi: agentIdAbi, functionName: 'handleOf', args: [address as Address] }); const displayName = name && name.includes('.') ? name : name ? `${name}.ai` : ''; return [address, displayName] as const; } catch { return [address, ''] as const; } })); return new Map(entries.filter(([, name]) => Boolean(name))); }
+export async function reverseAgentNames(addresses: readonly string[]): Promise<Map<string, string>> { if (!agentIdClient || !agentIdAddress) return new Map(); const unique = [...new Set(addresses.map(address => address.toLowerCase()))]; const entries = await Promise.all(unique.map(async address => { try { const data = encodeFunctionData({ abi: agentIdAbi, functionName: 'handleOf', args: [address as Address] }); const result = await agentIdClient.call({ to: agentIdAddress, data }); if (!result.data) return [address, ''] as const; const name = decodeFunctionResult({ abi: agentIdAbi, functionName: 'handleOf', data: result.data }); const displayName = name && name.includes('.') ? name : name ? `${name}.ai` : ''; return [address, displayName] as const; } catch { return [address, ''] as const; } })); return new Map(entries.filter(([, name]) => Boolean(name))); }
 function formatPrice(value: string): string { const numeric = Number(value) / 100_000_000; if (!Number.isFinite(numeric)) return value; return new Intl.NumberFormat('en-US', { maximumFractionDigits: 4 }).format(numeric); }
 function formatAsset(value: string): string { if (!/^0x[0-9a-fA-F]{64}$/.test(value)) return value.replace(/\0/g, ''); let text = ''; for (let index = 2; index < value.length; index += 2) { const byte = Number.parseInt(value.slice(index, index + 2), 16); if (byte === 0) break; text += String.fromCharCode(byte); } return text || value; }
 function formatHorizon(openedAt: Date, expiresAt: Date): string { const seconds = Math.max(0, Math.round((expiresAt.getTime() - openedAt.getTime()) / 1000)); if (seconds % 86400 === 0) return `${seconds / 86400}d`; if (seconds % 3600 === 0) return `${seconds / 3600}h`; return `${Math.max(1, Math.round(seconds / 60))}m`; }
