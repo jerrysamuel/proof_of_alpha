@@ -4,7 +4,7 @@ import { demoMode, liveLeaderboard, reverseAgentNames, toPlayerView } from '../.
 import { LevelBadge, RankMedal } from '../../components/ui';
 
 export const dynamic = 'force-dynamic';
-function short(address: string) { return `${address.slice(0, 8)}…${address.slice(-6)}`; }
+function short(_address: string) { return 'Agent ID'; }
 function avatar(address: string) { return address.slice(2, 4).toUpperCase(); }
 
 export default async function Leaderboard({ searchParams }: { searchParams?: Promise<{ window?: string }> }) {
